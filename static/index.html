@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Driftline | Stock scenario lab</title>
+<meta name="description" content="Stock analysis, Monte Carlo simulation, GBM forecast ranges and risk analysis.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234f46e5'/%3E%3Cpath d='M6 22 L13 15 L18 19 L26 9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('dl-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" id="nav" aria-label="Main">
+    <a class="brand" href="#/overview"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="9" fill="url(#g)"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><path d="M6 22 L13 15 L18 19 L26 9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Driftline</span></a>
+    <a href="#/overview" data-v="overview"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zm10 7h6V4h-6zM4 20h6v-4H4z"/></svg><span>Overview</span></a>
+    <a href="#/analysis" data-v="analysis"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-7"/></svg><span>Analysis</span></a>
+    <a href="#/simulator" data-v="simulator"><svg viewBox="0 0 24 24"><path d="M3 17c4 0 5-10 9-10s5 10 9 10M3 12c4 0 5-5 9-5s5 5 9 5"/></svg><span>Simulator</span></a>
+    <a href="#/risk" data-v="risk"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3zM12 10v4M12 17v.5"/></svg><span>Risk</span></a>
+    <a href="#/backtest" data-v="backtest"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v4l3 2"/></svg><span>Backtest</span></a>
+    <div class="rail-foot">Educational tool. Forecasts are hypothetical model scenarios, not advice.</div>
+  </nav>
+
+  <div class="stage">
+    <header class="top">
+      <div class="top-l"><label class="sr" for="dsSel">Dataset</label>
+        <select id="dsSel" class="field sel"></select>
+        <label class="btn ghost sm file">Upload CSV<input id="csv" type="file" accept=".csv" hidden></label>
+      </div>
+      <div class="top-r"><span id="asof" class="muted tiny"></span><button id="themeBtn" class="icon-btn" type="button" aria-label="Toggle theme"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button></div>
+    </header>
+    <div id="toast" class="toast hidden" role="alert"></div>
+
+    <main>
+      <!-- OVERVIEW -->
+      <section class="view" id="v-overview">
+        <div class="hero">
+          <div><h1>Model the range, not the guess.</h1><p>Analyse price history, simulate thousands of Geometric Brownian Motion paths, and see how wide the realistic outcomes really are.</p></div>
+          <div class="hero-kpis" id="heroKpis"></div>
+        </div>
+        <div class="row-between"><div class="chips" id="sectorChips"></div><select id="sortSel" class="field sel sm"><option value="chg_1d">Sort: Today</option><option value="chg_1m">Sort: 1 month</option><option value="chg_1y">Sort: 1 year</option><option value="ticker">Sort: A-Z</option></select></div>
+        <div class="grid cards" id="wlGrid"></div>
+      </section>
+
+      <!-- ANALYSIS -->
+      <section class="view hidden" id="v-analysis">
+        <div class="card symbar" id="symbar"></div>
+        <div class="card">
+          <div class="toolbar">
+            <div class="seg" id="tfSeg"><button data-v="1D" class="on">1D</button><button data-v="1W">1W</button><button data-v="1M">1M</button></div>
+            <div class="seg" id="perSeg"><button data-v="1">1Y</button><button data-v="3">3Y</button><button data-v="5" class="on">5Y</button><button data-v="10">10Y</button><button data-v="0">All</button></div>
+            <div class="seg" id="typeSeg"><button data-v="line" class="on">Line</button><button data-v="candle">Candles</button></div>
+            <label class="tgl"><input type="checkbox" id="smaT"><span>SMA 20/50</span></label>
+            <label class="tgl"><input type="checkbox" id="volT" checked><span>Volume</span></label>
+          </div>
+          <div id="chPrice" class="chart xl"></div><div id="chNote" class="tiny muted" style="margin-top:8px"></div>
+        </div>
+        <div class="grid stats" id="statGrid"></div>
+        <div class="grid two">
+          <div class="card"><h3>Return distribution <span class="tip" title="Daily simple returns. The dashed curve is a normal distribution with the same mean and standard deviation. Real returns usually have fatter tails.">?</span></h3><div id="chHist" class="chart"></div></div>
+          <div class="card"><h3>Rolling 21-day volatility <span class="tip" title="Annualised standard deviation of log returns over a rolling 21-trading-day window. GBM assumes this is constant; it rarely is.">?</span></h3><div id="chVol" class="chart"></div></div>
+        </div>
+        <div class="card"><h3>Drawdown from previous peak</h3><div id="chDD" class="chart"></div></div>
+      </section>
+
+      <!-- SIMULATOR -->
+      <section class="view hidden" id="v-simulator">
+        <div class="sim-layout">
+          <aside class="card controls">
+            <h3>Scenario settings</h3>
+            <label class="lbl">Step size</label>
+            <div class="seg full" id="simTf"><button data-v="1D" class="on">Days</button><button data-v="1W">Weeks</button><button data-v="1M">Months</button></div>
+            <label class="lbl">Horizon (<span id="unit">trading days</span>)</label>
+            <input id="steps" class="field" type="number" min="1" step="1" value="63" inputmode="numeric">
+            <div class="chips sm" id="hChips"></div>
+            <label class="lbl">Simulated paths</label>
+            <div class="seg full" id="nSeg"></div>
+            <label class="lbl">Calibrate on last</label>
+            <div class="seg full" id="calSeg"><button data-v="1">1Y</button><button data-v="3">3Y</button><button data-v="5" class="on">5Y</button><button data-v="10">10Y</button><button data-v="0">All</button></div>
+            <label class="lbl">Random seed <span class="muted">(optional, makes results repeatable)</span></label>
+            <input id="seed" class="field" type="number" min="0" step="1" placeholder="random" inputmode="numeric">
+            <details class="adv"><summary>Advanced parameters</summary>
+              <label class="lbl">Starting price</label><input id="s0" class="field" type="number" step="any" min="0" placeholder="last close">
+              <label class="lbl">Expected return &mu; (%/yr)</label><input id="mu" class="field" type="number" step="any" placeholder="estimated">
+              <label class="lbl">Volatility &sigma; (%/yr)</label><input id="sigma" class="field" type="number" step="any" min="0" placeholder="estimated">
+              <label class="lbl">Target price <span class="muted">(optional)</span></label><input id="target" class="field" type="number" step="any" min="0" placeholder="e.g. 10% above start">
+              <p class="tiny muted">Leave blank to use values estimated from history.</p>
+            </details>
+            <button id="runBtn" class="btn primary block" type="button">Run simulation</button>
+            <button id="csvBtn" class="btn ghost block" type="button">Export CSV</button>
+            <div id="seedUsed" class="tiny muted"></div>
+          </aside>
+          <div class="sim-out">
+            <div class="card statement" id="stmt"><div class="skeleton">Run a simulation to see the forecast range.</div></div>
+            <div class="card">
+              <div class="toolbar"><h3 class="grow">Forecast fan chart</h3>
+                <label class="tgl"><input type="checkbox" id="pathT" checked><span>Sample paths</span></label>
+                <label class="tgl"><input type="checkbox" id="bandT" checked><span>Ranges</span></label></div>
+              <div id="chFan" class="chart xl"></div>
+              <div class="legend"><i class="k" style="background:var(--accent)"></i>Median <i class="k soft1"></i>25-75% range <i class="k soft2"></i>5-95% range <i class="k line"></i>History</div>
+            </div>
+            <div class="grid three" id="scen"></div>
+            <div class="grid two">
+              <div class="card"><h3>Where simulated prices end</h3><div id="chDist" class="chart"></div></div>
+              <div class="card"><h3>Summary of final prices</h3><div id="sumTbl"></div><div id="paramTbl" class="params"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RISK -->
+      <section class="view hidden" id="v-risk">
+        <div class="card statement" id="riskStmt"><div class="skeleton">Loading risk analysis...</div></div>
+        <div class="grid two">
+          <div class="card center"><h3>Probability of loss</h3><div id="gauge"></div><p class="tiny muted">Share of simulated paths that end below the starting price.</p></div>
+          <div class="card"><h3>Value at Risk &amp; Expected Shortfall</h3><div id="varTbl"></div>
+            <p class="tiny muted"><b>VaR</b>: the loss that is exceeded in only (100 &minus; confidence)% of simulations. <b>Expected Shortfall</b>: the average loss in those worst cases.</p></div>
+        </div>
+        <div class="grid two">
+          <div class="card"><h3>Drawdown risk</h3><div id="ddTbl"></div></div>
+          <div class="card"><h3>Target price odds</h3><div id="tgtBox"></div></div>
+        </div>
+        <p class="note">Risk figures describe the simplified GBM model (constant drift and volatility, normal log-returns). Real markets have fatter tails, so treat these as a floor on what can go wrong.</p>
+      </section>
+
+      <!-- BACKTEST -->
+      <section class="view hidden" id="v-backtest">
+        <div class="card">
+          <h3>Does the 5-95% range work on real history?</h3>
+          <p class="muted">At each past date the model is calibrated only on earlier data, predicts a 5-95% range for the price some days later, and we count how often reality landed inside.</p>
+          <div class="toolbar">
+            <span class="lbl inline">Horizon (days)</span><div class="seg" id="btH"><button data-v="5">5</button><button data-v="21" class="on">21</button><button data-v="63">63</button></div>
+            <span class="lbl inline">Calibrate on</span><div class="seg" id="btW"><button data-v="1">1Y</button><button data-v="3" class="on">3Y</button><button data-v="5">5Y</button></div>
+            <button id="btRun" class="btn primary sm" type="button">Run backtest</button>
+          </div>
+        </div>
+        <div id="btOut"></div>
+      </section>
+    </main>
+    <footer class="foot">Driftline is an educational project. Scenario ranges come from a mathematical model and are not predictions, recommendations or investment advice.</footer>
+  </div>
+</div>
+<div id="busy" class="busy hidden"><div class="spin"></div><span id="busyTxt">Working...</span></div>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
